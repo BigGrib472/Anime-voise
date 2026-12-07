@@ -91,7 +91,6 @@ void AnimeVoiceProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     lfoPhase += vibRate * static_cast<float>(numSamples) / sr;
     lfoPhase = std::fmod(lfoPhase, 1.0f);
 
-    // Применяем наш питч-шифтер
     pitchShifter.setShift(totalSemitones);
     pitchShifter.process(buffer);
 
@@ -163,3 +162,4 @@ void AnimeVoiceProcessor::setStateInformation(const void* data, int sizeInBytes)
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
     return new AnimeVoiceProcessor();
+}
