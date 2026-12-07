@@ -2,7 +2,6 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <cmath>
 
-// Наш собственный питч-шифтер (раз в JUCE встроенного нет)
 class PitchShifter
 {
 public:
