@@ -1,13 +1,99 @@
-Pitch + vibDepth * 1.0f * lfo;
+#include "PluginProcessor.h"
+#include "PluginEditor.h"
+
+AnimeVoiceProcessor::AnimeVoiceProcessor()
+    : AudioProcessor(BusesProperties()
+        .withInput ("Input",  juce::AudioChannelSet::stereo(), true)
+        .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
+      apvts(*this, nullptr, "PARAMETERS", createParameters())
+{
+    pitchParam    = apvts.getRawParameterValue("pitch");
+    brightParam   = apvts.getRawParameterValue("brightness");
+    driveParam    = apvts.getRawParameterValue("drive");
+    mixParam      = apvts.getRawParameterValue("mix");
+    vibRateParam  = apvts.getRawParameterValue("vibratoRate");
+    vibDepthParam = apvts.getRawParameterValue("vibratoDepth");
+    outputParam   = apvts.getRawParameterValue("output");
+}
+
+juce::AudioProcessorValueTreeState::ParameterLayout
+AnimeVoiceProcessor::createParameters()
+{
+    juce::AudioProcessorValueTreeState::ParameterLayout layout;
+
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "pitch", "Pitch",
+        juce::NormalisableRange<float>(-12.0f, 12.0f, 0.01f), 5.0f));
+
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "brightness", "Brightness",
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.6f));
+
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "drive", "Drive",
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.15f));
+
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "mix", "Mix",
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 1.0f));
+
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "vibratoRate", "Vibrato Rate",
+        juce::NormalisableRange<float>(0.5f, 10.0f, 0.01f), 5.5f));
+
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "vibratoDepth", "Vibrato Depth",
+        juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.15f));
+
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        "output", "Output",
+        juce::NormalisableRange<float>(-24.0f, 12.0f, 0.1f), 0.0f));
+
+    return layout;
+}
+
+void AnimeVoiceProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
+{
+    pitchShifter.prepare(sampleRate);
+    lfoPhase = 0.0f;
+}
+
+void AnimeVoiceProcessor::releaseResources() {}
+
+bool AnimeVoiceProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
+{
+    const auto& out = layouts.getMainOutputChannelSet();
+    if (out != juce::AudioChannelSet::mono()
+        && out != juce::AudioChannelSet::stereo()) return false;
+    return out == layouts.getMainInputChannelSet();
+}
+
+void AnimeVoiceProcessor::processBlock(juce::AudioBuffer<float>& buffer,
+                                       juce::MidiBuffer&)
+{
+    juce::ScopedNoDenormals noDenormals;
+
+    const int numSamples  = buffer.getNumSamples();
+    const int numChannels = buffer.getNumChannels();
+    const float mix = mixParam->load();
+
+    juce::AudioBuffer<float> dry;
+    if (mix < 1.0f) dry.makeCopyOf(buffer);
+
+    const float basePitch = pitchParam->load();
+    const float vibRate   = vibRateParam->load();
+    const float vibDepth  = vibDepthParam->load();
+    const float sr        = static_cast<float>(getSampleRate());
+
+    const float lfo = std::sin(lfoPhase * juce::MathConstants<float>::twoPi);
+    const float totalSemitones = basePitch + vibDepth * 1.0f * lfo;
 
     lfoPhase += vibRate * static_cast<float>(numSamples) / sr;
     lfoPhase = std::fmod(lfoPhase, 1.0f);
 
-    pitchShifter.setShiftSemitones(totalSemitones);
-
-    juce::dsp::AudioBlock<float> block(buffer);
-    juce::dsp::ProcessContextReplacing<float> ctx(block);
-    pitchShifter.process(ctx);
+    // Применяем наш питч-шифтер
+    pitchShifter.setShift(totalSemitones);
+    pitchShifter.process(buffer);
 
     const float drive = driveParam->load();
     if (drive > 0.0f)
@@ -77,4 +163,3 @@ void AnimeVoiceProcessor::setStateInformation(const void* data, int sizeInBytes)
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
     return new AnimeVoiceProcessor();
-}
